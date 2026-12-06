@@ -2,6 +2,8 @@
 public enum DeliveryOutcome: Equatable, Sendable {
     /// Cancellation was observed before copying. No paste was dispatched.
     case cancelledBeforeCopy
+    /// The input string was empty. No clipboard write or paste was attempted.
+    case emptyInput
     /// The clipboard write failed. No paste was dispatched.
     case clipboardWriteFailed
     /// The clipboard write succeeded with no known replacement. No paste was dispatched.
@@ -45,6 +47,9 @@ public extension TextDeliveryTarget {
 public func deliverText<T: TextDeliveryTarget>(
     _ text: String, using target: T
 ) async -> DeliveryOutcome {
+    guard !text.isEmpty else {
+        return Task.isCancelled ? .cancelledBeforeCopy : .emptyInput
+    }
     let originalFocus = target.focusedTarget
     guard !Task.isCancelled else { return .cancelledBeforeCopy }
     guard target.copy(text) else { return .clipboardWriteFailed }
