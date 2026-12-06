@@ -8,21 +8,37 @@ private final class SimulatedTarget: TextDeliveryTarget {
     var canDispatch = true
     var hasConfirmation = true
     var changesFocusOnCopy = false
+    var replacesClipboardOnCopy = false
+    var replacesClipboardOnDispatch = false
     private(set) var clipboard = "previous payload"
     private(set) var pastes: [Int] = []
     private(set) var confirmations: [Int] = []
+    private(set) var ownsCopiedPayload = false
+
+    var clipboardStillContainsCopiedText: Bool? { ownsCopiedPayload }
 
     func copy(_ text: String) -> Bool {
         guard acceptsCopy else { return false }
         clipboard = text
+        ownsCopiedPayload = true
+        if replacesClipboardOnCopy { replaceClipboard() }
         if changesFocusOnCopy { focusedTarget = 2 }
         return true
     }
 
     func dispatchPaste(to target: Int) -> Bool {
+        if replacesClipboardOnDispatch {
+            replaceClipboard()
+            return false
+        }
         guard canDispatch && target == focusedTarget else { return false }
         pastes.append(target)
         return true
+    }
+
+    private func replaceClipboard() {
+        clipboard = "new clipboard payload"
+        ownsCopiedPayload = false
     }
 
     func confirmsInsertion(in target: Int) async -> Bool {
@@ -70,6 +86,24 @@ struct TextDeliveryTests {
         let target = SimulatedTarget()
         target.canDispatch = false
         #expect(await deliverText("sample", using: target) == .copied)
+        #expect(target.confirmations.isEmpty)
+    }
+
+    @Test func replacedClipboardAfterCopyIsNotReportedAsFallback() async {
+        let target = SimulatedTarget()
+        target.replacesClipboardOnCopy = true
+        #expect(await deliverText("sample", using: target) == .clipboardReplaced)
+        #expect(target.clipboard == "new clipboard payload")
+        #expect(target.pastes.isEmpty)
+        #expect(target.confirmations.isEmpty)
+    }
+
+    @Test func declinedPasteWithNewClipboardIsNotReportedAsFallback() async {
+        let target = SimulatedTarget()
+        target.replacesClipboardOnDispatch = true
+        #expect(await deliverText("sample", using: target) == .clipboardReplaced)
+        #expect(target.clipboard == "new clipboard payload")
+        #expect(target.pastes.isEmpty)
         #expect(target.confirmations.isEmpty)
     }
 
