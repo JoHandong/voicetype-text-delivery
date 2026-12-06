@@ -47,15 +47,15 @@ public extension TextDeliveryTarget {
 public func deliverText<T: TextDeliveryTarget>(
     _ text: String, using target: T
 ) async -> DeliveryOutcome {
-    guard !text.isEmpty else {
-        return Task.isCancelled ? .cancelledBeforeCopy : .emptyInput
-    }
+    guard !Task.isCancelled else { return .cancelledBeforeCopy }
+    guard !text.isEmpty else { return .emptyInput }
     let originalFocus = target.focusedTarget
     guard !Task.isCancelled else { return .cancelledBeforeCopy }
     guard target.copy(text) else { return .clipboardWriteFailed }
     guard target.clipboardStillContainsCopiedText != false else { return .clipboardReplaced }
     guard !Task.isCancelled, let originalFocus,
           target.focusedTarget == originalFocus,
+          !Task.isCancelled,
           target.dispatchPaste(to: originalFocus)
     else { return target.clipboardStillContainsCopiedText == false ? .clipboardReplaced : .copied }
 
