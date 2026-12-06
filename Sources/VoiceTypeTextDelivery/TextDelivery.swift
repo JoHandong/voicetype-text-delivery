@@ -2,8 +2,10 @@
 public enum DeliveryOutcome: Equatable, Sendable {
     /// The clipboard write failed. No paste was dispatched.
     case clipboardWriteFailed
-    /// The input is on the clipboard. No paste was dispatched.
+    /// The clipboard write succeeded with no known replacement. No paste was dispatched.
     case copied
+    /// The clipboard no longer contains this attempt's text. No paste was dispatched.
+    case clipboardReplaced
     /// A paste was dispatched, but the target did not confirm receipt.
     case pasteUnconfirmed
     /// The target confirmed receipt.
@@ -18,6 +20,10 @@ public protocol TextDeliveryTarget {
     var focusedTarget: Focus? { get }
     func copy(_ text: String) -> Bool
 
+    /// Check whether this attempt's copied text remains available.
+    /// Return nil when the adapter cannot verify clipboard ownership.
+    var clipboardStillContainsCopiedText: Bool? { get }
+
     /// Verify the target is still active before dispatching. Return false only
     /// if no paste was dispatched. A host must keep this check and dispatch
     /// together and must also verify its clipboard write still owns the payload.
@@ -28,6 +34,10 @@ public protocol TextDeliveryTarget {
     func confirmsInsertion(in target: Focus) async -> Bool
 }
 
+public extension TextDeliveryTarget {
+    var clipboardStillContainsCopiedText: Bool? { nil }
+}
+
 /// A result keeps a usable clipboard fallback separate from confirmed insertion.
 @MainActor
 public func deliverText<T: TextDeliveryTarget>(
@@ -35,10 +45,11 @@ public func deliverText<T: TextDeliveryTarget>(
 ) async -> DeliveryOutcome {
     let originalFocus = target.focusedTarget
     guard target.copy(text) else { return .clipboardWriteFailed }
+    guard target.clipboardStillContainsCopiedText != false else { return .clipboardReplaced }
     guard !Task.isCancelled, let originalFocus,
           target.focusedTarget == originalFocus,
           target.dispatchPaste(to: originalFocus)
-    else { return .copied }
+    else { return target.clipboardStillContainsCopiedText == false ? .clipboardReplaced : .copied }
 
     let confirmed = await target.confirmsInsertion(in: originalFocus)
     return confirmed ? .inserted : .pasteUnconfirmed
