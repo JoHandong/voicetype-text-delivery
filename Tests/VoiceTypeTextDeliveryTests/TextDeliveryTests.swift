@@ -3,7 +3,15 @@ import Testing
 
 @MainActor
 private final class SimulatedTarget: TextDeliveryTarget {
-    var focusedTarget: Int? = 1
+    private var focus: Int? = 1
+    private(set) var focusReads = 0
+    var focusedTarget: Int? {
+        get {
+            focusReads += 1
+            return focus
+        }
+        set { focus = newValue }
+    }
     var acceptsCopy = true
     var canDispatch = true
     var hasConfirmation = true
@@ -68,14 +76,35 @@ struct TextDeliveryTests {
         #expect(target.confirmations.isEmpty)
     }
 
-    @Test func cancellationBeforeCopyPreservesClipboard() async {
+    @Test func emptyTextPreservesClipboardAndDoesNotPaste() async {
+        let target = SimulatedTarget()
+        #expect(await deliverText("", using: target) == .emptyInput)
+        #expect(target.focusReads == 0)
+        #expect(target.clipboard == "previous payload")
+        #expect(target.pastes.isEmpty)
+        #expect(target.confirmations.isEmpty)
+    }
+
+    @Test func whitespaceOnlyTextIsDeliveredAsWritten() async {
+        let target = SimulatedTarget()
+        let whitespace = " \n"
+        #expect(await deliverText(whitespace, using: target) == .inserted)
+        #expect(target.clipboard == whitespace)
+        #expect(target.pastes == [1])
+    }
+
+    @Test(arguments: ["cancelled sample", ""])
+    func cancellationBeforeCopyPreservesClipboard(_ text: String) async {
         let target = SimulatedTarget()
         let outcome = await Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return await deliverText("cancelled sample", using: target)
+            return await deliverText(text, using: target)
         }.value
 
         #expect(outcome == .cancelledBeforeCopy)
+        if text.isEmpty {
+            #expect(target.focusReads == 0)
+        }
         #expect(target.clipboard == "previous payload")
         #expect(target.pastes.isEmpty)
         #expect(target.confirmations.isEmpty)
