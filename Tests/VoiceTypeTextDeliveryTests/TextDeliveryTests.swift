@@ -7,6 +7,7 @@ private final class SimulatedTarget: TextDeliveryTarget {
     var acceptsCopy = true
     var canDispatch = true
     var hasConfirmation = true
+    var cancelsOnCopy = false
     var changesFocusOnCopy = false
     var replacesClipboardOnCopy = false
     var replacesClipboardOnDispatch = false
@@ -21,6 +22,7 @@ private final class SimulatedTarget: TextDeliveryTarget {
         guard acceptsCopy else { return false }
         clipboard = text
         ownsCopiedPayload = true
+        if cancelsOnCopy { withUnsafeCurrentTask { $0?.cancel() } }
         if replacesClipboardOnCopy { replaceClipboard() }
         if changesFocusOnCopy { focusedTarget = 2 }
         return true
@@ -62,6 +64,32 @@ struct TextDeliveryTests {
         target.acceptsCopy = false
         #expect(await deliverText("sample", using: target) == .clipboardWriteFailed)
         #expect(target.clipboard == "previous payload")
+        #expect(target.pastes.isEmpty)
+        #expect(target.confirmations.isEmpty)
+    }
+
+    @Test func cancellationBeforeCopyPreservesClipboard() async {
+        let target = SimulatedTarget()
+        let outcome = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await deliverText("cancelled sample", using: target)
+        }.value
+
+        #expect(outcome == .cancelledBeforeCopy)
+        #expect(target.clipboard == "previous payload")
+        #expect(target.pastes.isEmpty)
+        #expect(target.confirmations.isEmpty)
+    }
+
+    @Test func cancellationDuringCopyLeavesFallbackAndDoesNotPaste() async {
+        let target = SimulatedTarget()
+        target.cancelsOnCopy = true
+        let outcome = await Task {
+            await deliverText("copied sample", using: target)
+        }.value
+
+        #expect(outcome == .copied)
+        #expect(target.clipboard == "copied sample")
         #expect(target.pastes.isEmpty)
         #expect(target.confirmations.isEmpty)
     }

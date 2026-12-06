@@ -1,5 +1,7 @@
 /// The outcome of an attempted delivery.
 public enum DeliveryOutcome: Equatable, Sendable {
+    /// Cancellation was observed before copying. No paste was dispatched.
+    case cancelledBeforeCopy
     /// The clipboard write failed. No paste was dispatched.
     case clipboardWriteFailed
     /// The clipboard write succeeded with no known replacement. No paste was dispatched.
@@ -44,6 +46,7 @@ public func deliverText<T: TextDeliveryTarget>(
     _ text: String, using target: T
 ) async -> DeliveryOutcome {
     let originalFocus = target.focusedTarget
+    guard !Task.isCancelled else { return .cancelledBeforeCopy }
     guard target.copy(text) else { return .clipboardWriteFailed }
     guard target.clipboardStillContainsCopiedText != false else { return .clipboardReplaced }
     guard !Task.isCancelled, let originalFocus,
