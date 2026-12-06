@@ -17,21 +17,45 @@ A Swift package for testing the handoff from a text-producing application to a f
 Use Swift 6 or later. On macOS, the package supports macOS 14 and later.
 
 ```sh
+git clone https://github.com/JoHandong/voicetype-text-delivery.git
+cd voicetype-text-delivery
 swift test
 swift run delivery-demo
 ```
 
-The demo prints the outcome and the text in its simulated editor. It does not request microphone, Accessibility, or clipboard permissions.
+The demo uses a simulated editor and runs without microphone, Accessibility, or clipboard permissions. A successful run prints:
+
+```text
+outcome: inserted
+editor: VoiceType sample
+```
 
 ## Integrate with an app
 
-Implement `TextDeliveryTarget` on the main actor and pass it to `deliverText(_:using:)`. In your adapter, check the active editor and clipboard ownership immediately before dispatch, and return positive acknowledgement only for the current attempt. Use the demo as an adapter example. Native event delivery and the editor's acknowledgement mechanism belong to the host app and need separate integration tests.
+Add the package to the `dependencies` array in your `Package.swift`:
+
+```swift
+.package(
+    url: "https://github.com/JoHandong/voicetype-text-delivery.git",
+    .upToNextMinor(from: "0.4.1")
+)
+```
+
+Add its library product to the dependencies of your app or executable target:
+
+```swift
+.product(name: "VoiceTypeTextDelivery", package: "voicetype-text-delivery")
+```
+
+Use `import VoiceTypeTextDelivery` in your Swift source. The [demo source](Sources/DeliveryDemo/main.swift) is a runnable example for an executable target.
+
+Implement `TextDeliveryTarget` on the main actor and pass it to `deliverText(_:using:)`. In your adapter, check the active editor and clipboard ownership immediately before dispatch, and return positive acknowledgement only for the current attempt. Native event delivery and the editor's acknowledgement mechanism belong to the host app and need separate integration tests.
 
 If the host can verify its clipboard write, implement `clipboardStillContainsCopiedText` so the delivery can report `.clipboardReplaced` when the fallback is no longer available. The default is `nil` (unknown); in that case `.copied` reports a successful write without re-verifying the clipboard.
 
 Delivery checks cancellation before consulting the adapter and after each focus read. Cancellation before the write returns `.cancelledBeforeCopy`. Cancellation observed after a successful write skips dispatch and reports the resulting clipboard status. Handle all `DeliveryOutcome` cases in exhaustive switches.
 
-An empty string returns `.emptyInput` before the adapter is called. Nonempty text, including spaces and newlines, is delivered as written.
+For a request that is still active, an empty string returns `.emptyInput` before the adapter is called. Nonempty text, including spaces and newlines, is delivered as written.
 
 When reporting a bug, include the Swift version, expected and actual outcomes, and a synthetic input sample. Avoid attaching credentials, personal clipboard contents, or full system logs.
 
