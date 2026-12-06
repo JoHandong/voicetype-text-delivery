@@ -3,7 +3,15 @@ import Testing
 
 @MainActor
 private final class SimulatedTarget: TextDeliveryTarget {
-    var focusedTarget: Int? = 1
+    private var focus: Int? = 1
+    private(set) var focusReads = 0
+    var focusedTarget: Int? {
+        get {
+            focusReads += 1
+            return focus
+        }
+        set { focus = newValue }
+    }
     var acceptsCopy = true
     var canDispatch = true
     var hasConfirmation = true
@@ -71,6 +79,7 @@ struct TextDeliveryTests {
     @Test func emptyTextPreservesClipboardAndDoesNotPaste() async {
         let target = SimulatedTarget()
         #expect(await deliverText("", using: target) == .emptyInput)
+        #expect(target.focusReads == 0)
         #expect(target.clipboard == "previous payload")
         #expect(target.pastes.isEmpty)
         #expect(target.confirmations.isEmpty)
@@ -93,6 +102,9 @@ struct TextDeliveryTests {
         }.value
 
         #expect(outcome == .cancelledBeforeCopy)
+        if text.isEmpty {
+            #expect(target.focusReads == 0)
+        }
         #expect(target.clipboard == "previous payload")
         #expect(target.pastes.isEmpty)
         #expect(target.confirmations.isEmpty)
