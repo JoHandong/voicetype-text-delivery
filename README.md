@@ -23,11 +23,11 @@ swift test
 swift run delivery-demo
 ```
 
-The demo uses a simulated editor and runs without microphone, Accessibility, or clipboard permissions. A successful run prints:
+The demo appends sample text to a simulated editor with existing content. It runs without microphone, Accessibility, or clipboard permissions. A successful run prints:
 
 ```text
 outcome: inserted
-editor: VoiceType sample
+editor: Existing editor text. VoiceType sample
 ```
 
 ## Integrate with an app
