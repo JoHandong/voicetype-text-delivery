@@ -4,6 +4,7 @@ A Swift package for testing the handoff from a text-producing application to a f
 
 | Scenario | Result |
 | --- | --- |
+| The task is already cancelled before the clipboard write | Cancellation, with no clipboard write or paste |
 | Clipboard write fails | Clipboard failure, with no paste dispatched |
 | The editor is missing, focus changes, or dispatch is declined, with no known clipboard replacement | Clipboard fallback |
 | The adapter detects that the clipboard was replaced before any paste | Clipboard replaced, with no paste dispatched |
@@ -25,7 +26,9 @@ The demo prints the outcome and the text in its simulated editor. It does not re
 
 Implement `TextDeliveryTarget` on the main actor and pass it to `deliverText(_:using:)`. In your adapter, check the active editor and clipboard ownership immediately before dispatch, and return positive acknowledgement only for the current attempt. Use the demo as an adapter example. Native event delivery and the editor's acknowledgement mechanism belong to the host app and need separate integration tests.
 
-If the host can verify its clipboard write, implement `clipboardStillContainsCopiedText` so the delivery can report `.clipboardReplaced` when the fallback is no longer available. The default is `nil` (unknown); in that case `.copied` reports a successful write without re-verifying the clipboard. Callers with exhaustive outcome switches should handle the new `.clipboardReplaced` case.
+If the host can verify its clipboard write, implement `clipboardStillContainsCopiedText` so the delivery can report `.clipboardReplaced` when the fallback is no longer available. The default is `nil` (unknown); in that case `.copied` reports a successful write without re-verifying the clipboard.
+
+If a task is already cancelled before the write, delivery returns `.cancelledBeforeCopy`. Cancellation observed after a successful write skips dispatch and reports the resulting clipboard status. Handle all `DeliveryOutcome` cases in exhaustive switches.
 
 When reporting a bug, include the Swift version, expected and actual outcomes, and a synthetic input sample. Avoid attaching credentials, personal clipboard contents, or full system logs.
 
