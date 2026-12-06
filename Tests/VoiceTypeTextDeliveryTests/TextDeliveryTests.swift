@@ -20,12 +20,14 @@ private final class SimulatedTarget: TextDeliveryTarget {
     var canDispatch = true
     var hasConfirmation = true
     var cancelsOnCopy = false
+    var cancelsAfterDispatch = false
     var changesFocusOnCopy = false
     var replacesClipboardOnCopy = false
     var replacesClipboardOnDispatch = false
     private(set) var clipboard = "previous payload"
     private(set) var pastes: [Int] = []
     private(set) var confirmations: [Int] = []
+    private(set) var confirmationObservedCancellation = false
     private(set) var ownsCopiedPayload = false
 
     var clipboardStillContainsCopiedText: Bool? { ownsCopiedPayload }
@@ -47,6 +49,7 @@ private final class SimulatedTarget: TextDeliveryTarget {
         }
         guard canDispatch && target == focusedTarget else { return false }
         pastes.append(target)
+        if cancelsAfterDispatch { withUnsafeCurrentTask { $0?.cancel() } }
         return true
     }
 
@@ -57,6 +60,7 @@ private final class SimulatedTarget: TextDeliveryTarget {
 
     func confirmsInsertion(in target: Int) async -> Bool {
         confirmations.append(target)
+        confirmationObservedCancellation = Task.isCancelled
         return hasConfirmation
     }
 }
@@ -198,5 +202,20 @@ struct TextDeliveryTests {
         #expect(await deliverText("sample", using: target) == .pasteUnconfirmed)
         #expect(target.pastes == [1])
         #expect(target.confirmations == [1])
+    }
+
+    @Test(arguments: [true, false])
+    func cancellationAfterDispatchUsesTheAdapterConfirmation(_ hasConfirmation: Bool) async {
+        let target = SimulatedTarget()
+        target.cancelsAfterDispatch = true
+        target.hasConfirmation = hasConfirmation
+        let outcome = await Task {
+            await deliverText("sample", using: target)
+        }.value
+
+        #expect(outcome == (hasConfirmation ? .inserted : .pasteUnconfirmed))
+        #expect(target.pastes == [1])
+        #expect(target.confirmations == [1])
+        #expect(target.confirmationObservedCancellation)
     }
 }
