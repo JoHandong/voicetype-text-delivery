@@ -29,7 +29,7 @@ Implement `TextDeliveryTarget` on the main actor and pass it to `deliverText(_:u
 
 If the host can verify its clipboard write, implement `clipboardStillContainsCopiedText` so the delivery can report `.clipboardReplaced` when the fallback is no longer available. The default is `nil` (unknown); in that case `.copied` reports a successful write without re-verifying the clipboard.
 
-If a task is already cancelled before the write, delivery returns `.cancelledBeforeCopy`. Cancellation observed after a successful write skips dispatch and reports the resulting clipboard status. Handle all `DeliveryOutcome` cases in exhaustive switches.
+Delivery checks cancellation before consulting the adapter and after each focus read. Cancellation before the write returns `.cancelledBeforeCopy`. Cancellation observed after a successful write skips dispatch and reports the resulting clipboard status. Handle all `DeliveryOutcome` cases in exhaustive switches.
 
 An empty string returns `.emptyInput` before the adapter is called. Nonempty text, including spaces and newlines, is delivered as written.
 

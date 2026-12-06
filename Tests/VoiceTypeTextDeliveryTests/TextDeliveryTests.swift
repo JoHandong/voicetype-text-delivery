@@ -5,9 +5,13 @@ import Testing
 private final class SimulatedTarget: TextDeliveryTarget {
     private var focus: Int? = 1
     private(set) var focusReads = 0
+    var cancelsOnFocusRead: Int?
     var focusedTarget: Int? {
         get {
             focusReads += 1
+            if focusReads == cancelsOnFocusRead {
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
             return focus
         }
         set { focus = newValue }
@@ -102,10 +106,34 @@ struct TextDeliveryTests {
         }.value
 
         #expect(outcome == .cancelledBeforeCopy)
-        if text.isEmpty {
-            #expect(target.focusReads == 0)
-        }
+        #expect(target.focusReads == 0)
         #expect(target.clipboard == "previous payload")
+        #expect(target.pastes.isEmpty)
+        #expect(target.confirmations.isEmpty)
+    }
+
+    @Test func cancellationDuringInitialFocusReadPreservesClipboard() async {
+        let target = SimulatedTarget()
+        target.cancelsOnFocusRead = 1
+        let outcome = await Task {
+            await deliverText("sample", using: target)
+        }.value
+
+        #expect(outcome == .cancelledBeforeCopy)
+        #expect(target.clipboard == "previous payload")
+        #expect(target.pastes.isEmpty)
+        #expect(target.confirmations.isEmpty)
+    }
+
+    @Test func cancellationDuringFocusRecheckLeavesFallbackAndDoesNotPaste() async {
+        let target = SimulatedTarget()
+        target.cancelsOnFocusRead = 2
+        let outcome = await Task {
+            await deliverText("sample", using: target)
+        }.value
+
+        #expect(outcome == .copied)
+        #expect(target.clipboard == "sample")
         #expect(target.pastes.isEmpty)
         #expect(target.confirmations.isEmpty)
     }
